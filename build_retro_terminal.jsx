@@ -29,7 +29,7 @@
 
     function resolveTextFilePath() {
         var candidates = [
-            "D:/Aniventure/Project/Invictor_2026/Scenario/SUBS.txt",
+            "D:/Aniventure/Project/repo/SUBS.txt",
             scriptFolderPath() + "/SUBS.txt",
             scriptFolderPath() + "/Untitled-1.txt"
         ];
