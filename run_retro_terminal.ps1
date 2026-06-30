@@ -1,7 +1,14 @@
 # Open your AE project (if needed) and run build_retro_terminal.jsx in one step.
+# Expected local layout:
+#   D:\Aniventure\Project\          <- .aep files
+#   D:\Aniventure\Project\repo\     <- this script
+#
+# First-time setup:
+#   powershell -ExecutionPolicy Bypass -File D:\Aniventure\Project\repo\setup_repo.ps1
+#
 # Usage:
+#   cd D:\Aniventure\Project\repo
 #   powershell -ExecutionPolicy Bypass -File run_retro_terminal.ps1
-#   powershell -ExecutionPolicy Bypass -File run_retro_terminal.ps1 -ProjectPath "D:\Aniventure\Project\my_video.aep"
 
 param(
     [string]$ProjectPath = "",
@@ -35,8 +42,7 @@ if (-not $AfterEffectsPath -or -not (Test-Path $AfterEffectsPath)) {
 if (-not $ProjectPath) {
     $searchRoots = @(
         $ProjectFolder,
-        (Join-Path $ProjectDir '..\phosphor-litany-workspace'),
-        (Split-Path $ProjectDir -Parent),
+        (Join-Path $ProjectDir '..'),
         $ProjectDir
     )
 

@@ -4,6 +4,7 @@
   Opens your .aep (optional), then runs the retro terminal scene builder.
 
   Windows (one command, from PowerShell):
+    cd D:\Aniventure\Project\repo
     powershell -ExecutionPolicy Bypass -File run_retro_terminal.ps1
 
   Or manually:
@@ -35,7 +36,6 @@
 
         var searchFolders = [
             PROJECT_FOLDER_PATH,
-            scriptDir() + "/../phosphor-litany-workspace",
             scriptDir() + "/..",
             scriptDir()
         ];
