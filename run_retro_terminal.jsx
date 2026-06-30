@@ -19,9 +19,9 @@
         return new File($.fileName).parent.fsName;
     }
 
-    // Set this to your .aep path to auto-open after closing the project.
-    // Leave "" to search ../phosphor-litany-workspace/ and the script folder.
+    // Full path to your .aep file, or "" to auto-pick the newest .aep in PROJECT_FOLDER_PATH.
     var PROJECT_FILE_PATH = "";
+    var PROJECT_FOLDER_PATH = "D:/Aniventure/Project";
 
     function findProjectFile() {
         if (PROJECT_FILE_PATH) {
@@ -34,6 +34,7 @@
         }
 
         var searchFolders = [
+            PROJECT_FOLDER_PATH,
             scriptDir() + "/../phosphor-litany-workspace",
             scriptDir() + "/..",
             scriptDir()

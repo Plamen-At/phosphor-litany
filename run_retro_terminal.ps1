@@ -1,10 +1,11 @@
 # Open your AE project (if needed) and run build_retro_terminal.jsx in one step.
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File run_retro_terminal.ps1
-#   powershell -ExecutionPolicy Bypass -File run_retro_terminal.ps1 -ProjectPath "D:\edit\my_video.aep"
+#   powershell -ExecutionPolicy Bypass -File run_retro_terminal.ps1 -ProjectPath "D:\Aniventure\Project\my_video.aep"
 
 param(
     [string]$ProjectPath = "",
+    [string]$ProjectFolder = "D:\Aniventure\Project",
     [string]$AfterEffectsPath = ""
 )
 
@@ -33,6 +34,7 @@ if (-not $AfterEffectsPath -or -not (Test-Path $AfterEffectsPath)) {
 
 if (-not $ProjectPath) {
     $searchRoots = @(
+        $ProjectFolder,
         (Join-Path $ProjectDir '..\phosphor-litany-workspace'),
         (Split-Path $ProjectDir -Parent),
         $ProjectDir
@@ -41,7 +43,11 @@ if (-not $ProjectPath) {
     $candidates = @()
     foreach ($root in $searchRoots) {
         if (Test-Path $root) {
-            $candidates += Get-ChildItem -Path $root -Filter '*.aep' -File -ErrorAction SilentlyContinue
+            if ((Get-Item $root) -is [System.IO.DirectoryInfo]) {
+                $candidates += Get-ChildItem -Path $root -Filter '*.aep' -File -ErrorAction SilentlyContinue
+            } elseif ($root -like '*.aep') {
+                $candidates += Get-Item $root
+            }
         }
     }
 
