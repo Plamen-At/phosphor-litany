@@ -2,9 +2,10 @@
   Retro terminal scene builder for Adobe After Effects (ExtendScript).
 
   What it does:
-  - Parses scene text blocks from Untitled-1.txt (same folder as this script)
+  - Parses scene text blocks from SUBS.txt (see TEXT_FILE_PATH below)
   - Creates one precomp per scene
   - Adds a monospaced terminal text layer with per-line typing + jitter + blinking cursor
+  - Carries prior scene lines forward; scrolls the log up when new lines appear
   - Wraps the text in a decorative terminal frame (border, header strip, footer strip,
     corner brackets, tick marks, static title/subtitle/footer labels)
   - Adds glitch + RGB split bursts (random + optional beat markers)
@@ -24,7 +25,24 @@
         return scriptFile.parent.fsName;
     }
 
-    var TEXT_FILE_PATH = scriptFolderPath() + "/Untitled-1.txt";
+    var MARKER_SCENE_DELIM = "<<<RT_SPLIT>>>";
+
+    function resolveTextFilePath() {
+        var candidates = [
+            "D:/Aniventure/Project/repo/SUBS.txt",
+            scriptFolderPath() + "/SUBS.txt",
+            scriptFolderPath() + "/Untitled-1.txt"
+        ];
+        for (var c = 0; c < candidates.length; c++) {
+            var candidate = new File(candidates[c]);
+            if (candidate.exists) {
+                return candidate.fsName;
+            }
+        }
+        return candidates[0];
+    }
+
+    var TEXT_FILE_PATH = resolveTextFilePath();
     var MASTER_COMP_NAME = "path 1";
     var GENERATED_FOLDER_NAME = "RetroTerminal_Auto";
     var SCENE_COMP_PREFIX = "RT_SCENE_";
@@ -198,6 +216,61 @@
             }
         }
         return filtered;
+    }
+
+    function splitBodyToLines(body) {
+        var lines = [];
+        var parts = String(body || "").split(/\r\n|\n|\r/);
+        for (var i = 0; i < parts.length; i++) {
+            var line = trim(parts[i]);
+            if (line.length > 0) {
+                lines.push(line);
+            }
+        }
+        return lines;
+    }
+
+    function joinLinesWithCr(lines) {
+        var out = "";
+        for (var i = 0; i < lines.length; i++) {
+            if (i > 0) {
+                out += "\r";
+            }
+            out += lines[i];
+        }
+        return out;
+    }
+
+    function buildCumulativeSceneData(scenes) {
+        var priorLines = [];
+        var cumulative = [];
+
+        for (var s = 0; s < scenes.length; s++) {
+            var newLines = splitBodyToLines(scenes[s].body);
+            var priorText = joinLinesWithCr(priorLines);
+            var newText = joinLinesWithCr(newLines);
+            var fullLines = priorLines.concat(newLines);
+            cumulative.push({
+                title: scenes[s].title,
+                priorText: priorText,
+                newText: newText,
+                fullText: joinLinesWithCr(fullLines)
+            });
+            priorLines = fullLines;
+        }
+        return cumulative;
+    }
+
+    function sceneMarkerComment(priorText, newText) {
+        return String(priorText || "") + MARKER_SCENE_DELIM + String(newText || "");
+    }
+
+    function computeMaxVisibleLines(sceneComp) {
+        if (ENABLE_TERMINAL_FRAME && sceneComp) {
+            var frameH = sceneComp.height * FRAME_HEIGHT_RATIO - FRAME_TEXT_INSET_TOP - 24;
+            return Math.max(3, Math.floor(frameH / FRAME_TEXT_LEADING));
+        }
+        return 10;
     }
 
     function findCompByName(name) {
@@ -987,28 +1060,55 @@
 
     function typingExpression() {
         return [
-            "var full = marker.numKeys > 0 ? marker.key(1).comment : value.toString();",
+            "var raw = marker.numKeys > 0 ? marker.key(1).comment : value.toString();",
+            "var delim = \"" + MARKER_SCENE_DELIM + "\";",
+            "var splitIdx = raw.indexOf(delim);",
+            "var prior = splitIdx >= 0 ? raw.substring(0, splitIdx) : \"\";",
+            "var newPart = splitIdx >= 0 ? raw.substring(splitIdx + delim.length) : raw;",
             "var start = effect(\"StartTime\")(\"Slider\");",
             "var baseCps = Math.max(1, effect(\"CharsPerSecond\")(\"Slider\"));",
             "var jitterPct = Math.max(0, effect(\"LineJitterPct\")(\"Slider\"));",
             "var linePause = Math.max(0, effect(\"LinePause\")(\"Slider\"));",
             "var blink = Math.max(0.2, effect(\"CursorBlinkRate\")(\"Slider\"));",
             "var hold = Math.max(0, effect(\"PostTypeHold\")(\"Slider\"));",
+            "var maxVisible = Math.max(1, Math.round(effect(\"MaxVisibleLines\")(\"Slider\")));",
             "function splitLines(s){",
+            "  if (!s || s.length === 0){ return []; }",
             "  var lines = [];",
             "  var cur = \"\";",
             "  for (var i = 0; i < s.length; i++){",
             "    var ch = s.charAt(i);",
             "    if (ch == \"\\r\" || ch == \"\\n\"){",
-            "      lines.push(cur);",
-            "      cur = \"\";",
+            "      if (cur.length > 0){ lines.push(cur); cur = \"\"; }",
             "      if (ch == \"\\r\" && (i + 1) < s.length && s.charAt(i + 1) == \"\\n\"){ i++; }",
             "    } else {",
             "      cur += ch;",
             "    }",
             "  }",
-            "  lines.push(cur);",
+            "  if (cur.length > 0){ lines.push(cur); }",
             "  return lines;",
+            "}",
+            "function copyLines(arr){",
+            "  var out = [];",
+            "  for (var ci = 0; ci < arr.length; ci++){ out.push(arr[ci]); }",
+            "  return out;",
+            "}",
+            "function visibleSlice(lines){",
+            "  var start = Math.max(0, lines.length - maxVisible);",
+            "  var out = [];",
+            "  for (var vi = start; vi < lines.length; vi++){ out.push(lines[vi]); }",
+            "  return out;",
+            "}",
+            "function renderLines(lines, cursorOnLast, cursorCh){",
+            "  var vis = visibleSlice(lines);",
+            "  if (vis.length === 0){ return \"\"; }",
+            "  var s = \"\";",
+            "  for (var ri = 0; ri < vis.length; ri++){",
+            "    if (ri > 0){ s += \"\\r\"; }",
+            "    s += vis[ri];",
+            "    if (cursorOnLast && ri === vis.length - 1){ s += cursorCh; }",
+            "  }",
+            "  return s;",
             "}",
             "function lineCps(lineIdx){",
             "  seedRandom(index * 131 + lineIdx * 17 + 3, true);",
@@ -1016,55 +1116,56 @@
             "  var mul = 1 + (random(-j, j));",
             "  return Math.max(2, baseCps * mul);",
             "}",
+            "var priorLines = splitLines(prior);",
+            "var newLines = splitLines(newPart);",
             "var t = time - start;",
+            "var cursor = ((Math.floor(time * blink) % 2) === 0) ? \"_\" : \"|\";",
             "if (t < 0){",
-            "  \"\";",
+            "  renderLines(priorLines, false, cursor);",
+            "} else if (newLines.length === 0){",
+            "  if (t >= hold){ renderLines(priorLines, false, cursor); }",
+            "  else { renderLines(priorLines, true, cursor); }",
             "} else {",
-            "  var lines = splitLines(full);",
-            "  var cursor = ((Math.floor(time * blink) % 2) === 0) ? \"_\" : \"|\";",
             "  var cpsArr = [];",
             "  var durArr = [];",
             "  var total = 0;",
-            "  for (var li = 0; li < lines.length; li++){",
-            "    var line = lines[li];",
+            "  for (var li = 0; li < newLines.length; li++){",
+            "    var line = newLines[li];",
             "    var cps = lineCps(li);",
             "    cpsArr[li] = cps;",
             "    var dur = (line.length > 0) ? (line.length / cps) : 0.0001;",
             "    durArr[li] = dur;",
             "    total += dur;",
-            "    if (li < lines.length - 1){",
-            "      total += linePause;",
-            "    }",
+            "    if (li < newLines.length - 1){ total += linePause; }",
             "  }",
             "  if (t >= total + hold){",
-            "    full;",
+            "    renderLines(priorLines.concat(newLines), false, cursor);",
             "  } else if (t >= total){",
-            "    full + cursor;",
+            "    renderLines(priorLines.concat(newLines), true, cursor);",
             "  } else {",
             "    var timeLeft = t;",
-            "    var out = \"\";",
-            "    for (var lj = 0; lj < lines.length; lj++){",
-            "      var line2 = lines[lj];",
+            "    var display = copyLines(priorLines);",
+            "    var cursorOnLast = false;",
+            "    for (var lj = 0; lj < newLines.length; lj++){",
+            "      var line2 = newLines[lj];",
             "      var cps2 = cpsArr[lj];",
             "      var dur2 = durArr[lj];",
             "      if (timeLeft > dur2 + linePause){",
-            "        if (lj < lines.length - 1){ out += line2 + \"\\r\"; }",
-            "        else { out += line2; }",
+            "        display.push(line2);",
             "        timeLeft -= (dur2 + linePause);",
             "        continue;",
             "      }",
             "      if (timeLeft < dur2){",
             "        var n2 = Math.min(line2.length, Math.floor(timeLeft * cps2));",
-            "        var typed2 = line2.substring(0, n2);",
-            "        if (lj < lines.length - 1){ out += typed2 + cursor + \"\\r\"; }",
-            "        else { out += typed2 + cursor; }",
+            "        display.push(line2.substring(0, n2));",
+            "        cursorOnLast = true;",
             "      } else {",
-            "        if (lj < lines.length - 1){ out += line2 + cursor + \"\\r\"; }",
-            "        else { out += line2 + cursor; }",
+            "        display.push(line2);",
+            "        cursorOnLast = true;",
             "      }",
             "      break;",
             "    }",
-            "    out;",
+            "    renderLines(display, cursorOnLast, cursor);",
             "  }",
             "}"
         ].join("\n");
@@ -1143,6 +1244,7 @@
             throw new Error("No scenes found in the text file.");
         }
 
+        var sceneData = buildCumulativeSceneData(scenes);
         var generatedFolder = getOrCreateFolder(GENERATED_FOLDER_NAME);
         var timings = getSceneTiming(scenes.length, masterComp.duration);
 
@@ -1180,7 +1282,7 @@
                 sceneComp.layer(li).remove();
             }
 
-            var txtLayer = sceneComp.layers.addText(scenes[s].body);
+            var txtLayer = sceneComp.layers.addText(sceneData[s].fullText);
             txtLayer.name = "TerminalText";
             addSlider(txtLayer, "StartTime", 0.0);
             addSlider(txtLayer, "CharsPerSecond", BASE_CHARS_PER_SECOND);
@@ -1188,8 +1290,10 @@
             addSlider(txtLayer, "LinePause", BASE_LINE_PAUSE);
             addSlider(txtLayer, "CursorBlinkRate", BASE_CURSOR_BLINK_RATE);
             addSlider(txtLayer, "PostTypeHold", BASE_POST_HOLD);
+            addSlider(txtLayer, "MaxVisibleLines", computeMaxVisibleLines(sceneComp));
 
-            var marker = new MarkerValue(scenes[s].body);
+            var marker = new MarkerValue(sceneData[s].title || ("Scene " + idx));
+            marker.comment = sceneMarkerComment(sceneData[s].priorText, sceneData[s].newText);
             txtLayer.property("Marker").setValueAtTime(0, marker);
             txtLayer.property("ADBE Text Properties").property("ADBE Text Document").expression = expr;
             // Apply font styling AFTER enabling the Source Text expression, otherwise AE can keep Myriad.
@@ -1220,9 +1324,11 @@
 
         alert(
             "Retro terminal setup complete.\n\n" +
+            "Text file: " + TEXT_FILE_PATH + "\n" +
             "Scenes built: " + (scenes.length - skippedCount) + "\n" +
             "Scenes skipped (disabled): " + skippedCount + "\n" +
-            "Master comp: " + masterComp.name + "\n\n" +
+            "Master comp: " + masterComp.name + "\n" +
+            "Terminal scroll: prior lines carry forward between scenes.\n\n" +
             "Beat-synced glitches: add a layer named BEATS (or MARKERS) in the master comp and drop timeline markers on the beats.\n\n" +
             "Tip: edit TIMING_OVERRIDES in the script for exact scene timings, then rerun."
         );

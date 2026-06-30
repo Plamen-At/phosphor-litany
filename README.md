@@ -25,7 +25,7 @@ Scene precomps are placed on your master timeline as `RT_SCENE_XX_overlay` layer
 ## Quick start
 
 1. Clone this repo and open your After Effects project.
-2. Edit `Untitled-1.txt` (or point the script at your own file — see [Configuration](#configuration)).
+2. Edit `SUBS.txt` in the repo folder (default: `D:\Aniventure\Project\repo\SUBS.txt` — see [Configuration](#configuration)).
 3. Name your main video comp **`path 1`**, or leave your target comp active when you run the script.
 4. In After Effects: **File → Scripts → Run Script File…** → choose `build_retro_terminal.jsx`.
 5. Rerun after editing scene text or `TIMING_OVERRIDES`; existing generated precomps are rebuilt in place.
@@ -50,7 +50,7 @@ Rules:
 - Optional prefixes `onscreen:` and `voice:` are stripped from lines.
 - Cyrillic/Greek homoglyphs that look like Latin letters are normalized for monospace readability.
 
-See `Untitled-1.txt` for a full example arc and `scene_timing_template.txt` for the default 90 s timing map.
+See `SUBS.txt` for the scene script and `scene_timing_template.txt` for the default 90 s timing map.
 
 ## Beat-synced glitches
 
@@ -66,7 +66,7 @@ Open `build_retro_terminal.jsx` and edit the constants at the top:
 
 | Constant | Purpose |
 |----------|---------|
-| `TEXT_FILE_PATH` | Path to your scene script (default: `Untitled-1.txt` next to this script) |
+| `TEXT_FILE_PATH` | Path to your scene script (default: `SUBS.txt` at `D:\Aniventure\Project\repo\`, with fallbacks next to this script) |
 | `MASTER_COMP_NAME` | Master comp to receive overlays (default: `path 1`) |
 | `TIMING_OVERRIDES` | Per-scene `start` / `end` in seconds; set `disabled: true` to skip a scene |
 | `BASE_CHARS_PER_SECOND` | Default typing speed |
@@ -99,7 +99,8 @@ Then restart After Effects → **Window → Extensions → Joos**.
 ```
 phosphor-litany/
 ├── build_retro_terminal.jsx   # Main scene builder (run this in AE)
-├── Untitled-1.txt             # Example scene script
+├── SUBS.txt                   # Scene script (terminal log text)
+├── Untitled-1.txt             # Legacy example scene script
 ├── scene_timing_template.txt  # 90 s timing reference for TIMING_OVERRIDES
 ├── VT323-Regular.ttf          # Preferred monospaced font (install system-wide)
 ├── setup_joos.ps1             # Optional Joos panel installer (Windows)
